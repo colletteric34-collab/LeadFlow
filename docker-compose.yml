@@ -1,0 +1,18 @@
+# PostgreSQL for LeadFlow. Port 5433 avoids clashing with any other Postgres.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: leadflow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-leadflow}
+      POSTGRES_DB: leadflow
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - leadflow_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U leadflow"]
+      interval: 5s
+      retries: 10
+volumes:
+  leadflow_pg:

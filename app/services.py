@@ -1,0 +1,41 @@
+"""Business rules for leads, kept separate from the web layer so they are easy to test."""
+import logging
+from datetime import timedelta
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.logging_setup import log_event
+from app.models import Activity, Lead, utcnow
+from app.schemas import LeadIn
+
+log = logging.getLogger("leadflow.leads")
+DUPLICATE_WINDOW = timedelta(days=30)
+
+
+def find_recent_duplicate(db: Session, email: str) -> Lead | None:
+    cutoff = utcnow() - DUPLICATE_WINDOW
+    stmt = (select(Lead)
+            .where(func.lower(Lead.email) == email.lower(), Lead.created_at >= cutoff)
+            .order_by(Lead.id.desc()))
+    return db.scalars(stmt).first()
+
+
+def create_lead(db: Session, data: LeadIn) -> tuple[Lead, bool]:
+    """Save a new lead, or return the existing one if the same email
+    submitted in the last 30 days. Returns (lead, is_duplicate)."""
+    existing = find_recent_duplicate(db, data.email)
+    if existing:
+        db.add(Activity(lead_id=existing.id, kind="duplicate_attempt",
+                        detail=f"service={data.service} source={data.source}"))
+        db.commit()
+        log_event(log, "duplicate lead", lead_id=existing.id, source=data.source)
+        return existing, True
+
+    lead = Lead(**data.model_dump() | {"email": data.email.lower()})
+    db.add(lead)
+    db.flush()  # assigns lead.id
+    db.add(Activity(lead_id=lead.id, kind="created", detail=f"source={data.source}"))
+    db.commit()
+    log_event(log, "lead created", lead_id=lead.id, service=lead.service, source=lead.source)
+    return lead, False
