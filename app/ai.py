@@ -48,7 +48,7 @@ def rules_assess(lead: Lead) -> Assessment:
     base = {"install": 60, "furnace_repair": 55, "ac_repair": 55, "maintenance": 35, "other": 25}
     score = base.get(lead.service, 25)
     text = (lead.message or "").lower()
-    if re.search(r"no heat|not heating|stopped|not working|broke|no (ac|cool)|not cooling|emergency|asap|urgent|today|newborn|baby|elderly|freezing|\\b[3-5]\\d degrees", text):
+    if re.search(r"no heat|not heating|stopped|not working|broke|no (ac|cool)|not cooling|emergency|asap|urgent|today|newborn|baby|elderly|freezing|\b[3-5]\d degrees", text):
         score += 25
     if lead.phone:
         score += 10
