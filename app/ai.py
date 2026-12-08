@@ -48,7 +48,7 @@ def rules_assess(lead: Lead) -> Assessment:
     base = {"install": 60, "furnace_repair": 55, "ac_repair": 55, "maintenance": 35, "other": 25}
     score = base.get(lead.service, 25)
     text = (lead.message or "").lower()
-    if re.search(r"no heat|not heating|no (ac|cool)|not cooling|emergency|asap|urgent|today", text):
+    if re.search(r"no heat|not heating|stopped|not working|broke|no (ac|cool)|not cooling|emergency|asap|urgent|today|newborn|baby|elderly|freezing|\\b[3-5]\\d degrees", text):
         score += 25
     if lead.phone:
         score += 10
@@ -116,6 +116,9 @@ def assess(lead: Lead, client: httpx.Client | None = None) -> Assessment:
     try:
         return claude_assess(lead, client)
     except Exception as e:  # network error, bad JSON, rate limit...
+        detail = str(e)[:200]
+        if isinstance(e, httpx.HTTPStatusError):  # include the API's own error message
+            detail = f"HTTP {e.response.status_code}: {e.response.text[:300]}"
         log.warning("AI scoring failed, using rules", extra={"extra_fields": {
-            "lead_id": lead.id, "error": type(e).__name__}})
+            "lead_id": lead.id, "error": type(e).__name__, "detail": detail}})
         return rules_assess(lead)
