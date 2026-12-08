@@ -71,6 +71,10 @@ class LeadDetail(LeadOut):
     ai: AIResultOut | None = None
 
 
+class StatusIn(BaseModel):
+    status: Literal["new", "scored", "contacted", "booked", "won", "lost"]
+
+
 class LeadCreated(BaseModel):
     lead: LeadOut
     duplicate: bool

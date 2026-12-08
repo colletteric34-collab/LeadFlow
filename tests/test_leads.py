@@ -24,7 +24,7 @@ def test_duplicate_within_30_days_returns_existing(client, lead_payload):
     assert r.json()["duplicate"] is True
     assert r.json()["lead"]["id"] == first["id"]
     kinds = [a["kind"] for a in client.get(f"/leads/{first['id']}").json()["activities"]]
-    assert kinds == ["created", "scored", "duplicate_attempt"]
+    assert kinds == ["created", "scored", "sequence_scheduled", "duplicate_attempt"]
 
 
 def test_rejects_bad_email(client, lead_payload):
@@ -68,7 +68,7 @@ def test_new_lead_is_scored_automatically(client, lead_payload):
     assert detail["status"] == "scored"
     assert detail["ai"]["priority"] in ("hot", "warm", "cold")
     assert detail["ai"]["engine"] == "rules"           # no API key in tests
-    assert [a["kind"] for a in detail["activities"]] == ["created", "scored"]
+    assert [a["kind"] for a in detail["activities"]] == ["created", "scored", "sequence_scheduled"]
 
 
 def test_rescore_endpoint(client, lead_payload):

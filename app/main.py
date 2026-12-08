@@ -6,13 +6,13 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Res
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from app import services
+from app import followups, services
 from app.config import settings
 from app import db as dbmod
 from app.db import Base, engine, get_session
 from app.logging_setup import setup_logging
 from app.models import LEAD_STATUSES, AIResult, Lead
-from app.schemas import AIResultOut, LeadCreated, LeadDetail, LeadIn, LeadOut
+from app.schemas import AIResultOut, StatusIn, LeadCreated, LeadDetail, LeadIn, LeadOut
 
 setup_logging(settings.log_level)
 log = logging.getLogger("leadflow")
@@ -90,3 +90,18 @@ def rescore_lead(lead_id: int, db: Session = Depends(get_session)):
     if not lead:
         raise HTTPException(404, "lead not found")
     return services.score_lead(db, lead)
+
+
+@app.patch("/leads/{lead_id}/status", response_model=LeadOut)
+def update_status(lead_id: int, body: StatusIn, db: Session = Depends(get_session)):
+    """Booked/won/lost stops the follow-up emails."""
+    lead = db.get(Lead, lead_id)
+    if not lead:
+        raise HTTPException(404, "lead not found")
+    return services.set_status(db, lead, body.status)
+
+
+@app.post("/followups/run")
+def run_followups(db: Session = Depends(get_session)):
+    """Called by n8n on a schedule. Sends every follow-up that is due."""
+    return followups.run_due(db)

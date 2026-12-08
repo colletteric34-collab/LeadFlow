@@ -55,7 +55,22 @@ def score_lead(db: Session, lead: Lead, assess_fn=None) -> "AIResult":
         lead.status = "scored"
     db.add(Activity(lead_id=lead.id, kind="scored",
                     detail=f"score={a.score} priority={a.priority} engine={a.engine}"))
+    db.flush()
+    from app.followups import schedule_sequence
+    schedule_sequence(db, lead, result)
     db.commit()
     log_event(log, "lead scored", lead_id=lead.id, score=a.score,
               priority=a.priority, engine=a.engine)
     return result
+
+
+def set_status(db: Session, lead: Lead, new_status: str) -> Lead:
+    from app.followups import STOP_STATUSES, cancel_pending
+    old = lead.status
+    lead.status = new_status
+    db.add(Activity(lead_id=lead.id, kind="status_changed", detail=f"{old} -> {new_status}"))
+    if new_status in STOP_STATUSES:
+        cancel_pending(db, lead, f"status {new_status}")
+    db.commit()
+    log_event(log, "status changed", lead_id=lead.id, old=old, new=new_status)
+    return lead
