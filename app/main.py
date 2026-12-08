@@ -1,27 +1,41 @@
 """LeadFlow API: receives leads from web forms or webhooks."""
 import logging
+from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Response, status
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Response, status
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app import services
 from app.config import settings
+from app import db as dbmod
 from app.db import Base, engine, get_session
 from app.logging_setup import setup_logging
-from app.models import LEAD_STATUSES, Lead
-from app.schemas import LeadCreated, LeadDetail, LeadIn, LeadOut
+from app.models import LEAD_STATUSES, AIResult, Lead
+from app.schemas import AIResultOut, LeadCreated, LeadDetail, LeadIn, LeadOut
 
 setup_logging(settings.log_level)
 log = logging.getLogger("leadflow")
 
-app = FastAPI(title="LeadFlow", version="0.1.0",
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    Base.metadata.create_all(engine)  # creates any missing tables
+    yield
+
+
+app = FastAPI(title="LeadFlow", version="0.2.0", lifespan=lifespan,
               description="AI lead intake and follow-up for a simulated HVAC company")
 
 
-@app.on_event("startup")
-def create_tables() -> None:
-    Base.metadata.create_all(engine)
+def score_in_background(lead_id: int) -> None:
+    """Runs after the response is sent, so the web form gets an instant reply."""
+    with dbmod.SessionLocal() as db:
+        lead = db.get(Lead, lead_id)
+        if lead:
+            try:
+                services.score_lead(db, lead)
+            except Exception:
+                log.exception("background scoring failed")
 
 
 @app.get("/health")
@@ -36,10 +50,13 @@ def health(db: Session = Depends(get_session)):
 
 
 @app.post("/leads", response_model=LeadCreated, status_code=status.HTTP_201_CREATED)
-def create_lead(data: LeadIn, response: Response, db: Session = Depends(get_session)):
+def create_lead(data: LeadIn, response: Response, background: BackgroundTasks,
+                db: Session = Depends(get_session)):
     lead, duplicate = services.create_lead(db, data)
     if duplicate:
         response.status_code = status.HTTP_200_OK
+    else:
+        background.add_task(score_in_background, lead.id)
     return {"lead": lead, "duplicate": duplicate}
 
 
@@ -60,4 +77,16 @@ def get_lead(lead_id: int, db: Session = Depends(get_session)):
     lead = db.get(Lead, lead_id)
     if not lead:
         raise HTTPException(404, "lead not found")
-    return lead
+    latest = db.scalars(select(AIResult).where(AIResult.lead_id == lead_id)
+                        .order_by(AIResult.id.desc())).first()
+    return LeadDetail.model_validate(lead).model_copy(
+        update={"ai": AIResultOut.model_validate(latest) if latest else None})
+
+
+@app.post("/leads/{lead_id}/score", response_model=AIResultOut)
+def rescore_lead(lead_id: int, db: Session = Depends(get_session)):
+    """Score (or re-score) a lead on demand."""
+    lead = db.get(Lead, lead_id)
+    if not lead:
+        raise HTTPException(404, "lead not found")
+    return services.score_lead(db, lead)

@@ -7,6 +7,8 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql+psycopg://leadflow:leadflow@localhost:5433/leadflow"
     anthropic_api_key: str = ""
+    anthropic_model: str = "claude-haiku-5-5"   # fast and cheap; fine for scoring
+    company_name: str = "Great Lakes Comfort HVAC"  # simulated business
     log_level: str = "INFO"
 
 

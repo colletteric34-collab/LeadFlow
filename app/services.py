@@ -39,3 +39,23 @@ def create_lead(db: Session, data: LeadIn) -> tuple[Lead, bool]:
     db.commit()
     log_event(log, "lead created", lead_id=lead.id, service=lead.service, source=lead.source)
     return lead, False
+
+
+def score_lead(db: Session, lead: Lead, assess_fn=None) -> "AIResult":
+    """Run AI (or fallback) scoring, store the result, move lead to 'scored'."""
+    from app import ai
+    from app.models import AIResult
+
+    a = (assess_fn or ai.assess)(lead)
+    result = AIResult(lead_id=lead.id, score=a.score, priority=a.priority, reason=a.reason,
+                      reply_subject=a.reply_subject, reply_body=a.reply_body, engine=a.engine)
+    db.add(result)
+    lead.score = a.score
+    if lead.status == "new":
+        lead.status = "scored"
+    db.add(Activity(lead_id=lead.id, kind="scored",
+                    detail=f"score={a.score} priority={a.priority} engine={a.engine}"))
+    db.commit()
+    log_event(log, "lead scored", lead_id=lead.id, score=a.score,
+              priority=a.priority, engine=a.engine)
+    return result

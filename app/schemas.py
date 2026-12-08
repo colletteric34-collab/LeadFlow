@@ -55,8 +55,20 @@ class LeadOut(BaseModel):
     created_at: datetime
 
 
+class AIResultOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    score: int
+    priority: str
+    reason: str
+    reply_subject: str
+    reply_body: str
+    engine: str
+    created_at: datetime
+
+
 class LeadDetail(LeadOut):
     activities: list[ActivityOut]
+    ai: AIResultOut | None = None
 
 
 class LeadCreated(BaseModel):

@@ -3,12 +3,14 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 
+from app import db as dbmod
+from app.config import settings
 from app.db import Base, get_session, make_engine
 from app.main import app
 
 
 @pytest.fixture
-def client(tmp_path):
+def client(tmp_path, monkeypatch):
     engine = make_engine(f"sqlite:///{tmp_path / 'test.db'}")
     Base.metadata.create_all(engine)
     TestSession = sessionmaker(bind=engine, expire_on_commit=False)
@@ -21,8 +23,12 @@ def client(tmp_path):
             s.close()
 
     app.dependency_overrides[get_session] = override
-    app.router.on_startup.clear()  # don't connect to real Postgres in tests
-    yield TestClient(app)
+    monkeypatch.setattr(dbmod, "SessionLocal", TestSession)   # background tasks too
+    monkeypatch.setattr(dbmod, "engine", engine)
+    monkeypatch.setattr("app.main.engine", engine)             # lifespan create_all
+    monkeypatch.setattr(settings, "anthropic_api_key", "")     # never call the real API
+    with TestClient(app) as c:
+        yield c
     app.dependency_overrides.clear()
 
 
