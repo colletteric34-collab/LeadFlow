@@ -2,11 +2,12 @@
 import logging
 from contextlib import asynccontextmanager
 
+from fastapi.responses import PlainTextResponse
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Response, status
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from app import followups, services
+from app import followups, reports, services
 from app.config import settings
 from app import db as dbmod
 from app.db import Base, engine, get_session
@@ -105,3 +106,14 @@ def update_status(lead_id: int, body: StatusIn, db: Session = Depends(get_sessio
 def run_followups(db: Session = Depends(get_session)):
     """Called by n8n on a schedule. Sends every follow-up that is due."""
     return followups.run_due(db)
+
+
+@app.get("/reports/summary")
+def report_summary(days: int = Query(7, ge=1, le=365), db: Session = Depends(get_session)):
+    return reports.summary(db, days)
+
+
+@app.get("/reports/summary.txt", response_class=PlainTextResponse)
+def report_text(days: int = Query(7, ge=1, le=365), db: Session = Depends(get_session)):
+    """Plain-text report; n8n sends this to Telegram every morning."""
+    return reports.as_text(reports.summary(db, days))

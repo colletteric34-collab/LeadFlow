@@ -3,32 +3,170 @@
   "nodes": [
     {
       "parameters": {
-        "rule": { "interval": [ { "field": "minutes", "minutesInterval": 15 } ] }
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
       },
-      "id": "a1f0c1d2-0001-4c3a-9d10-000000000001",
+      "id": "008c8cb8-6033-42ac-ac85-bc71e948d3e8",
       "name": "Every 15 Minutes",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [0, 0]
+      "position": [
+        0,
+        0
+      ]
     },
     {
       "parameters": {
         "method": "POST",
         "url": "http://host.docker.internal:8010/followups/run",
-        "options": { "timeout": 60000 }
+        "options": {
+          "timeout": 60000
+        }
       },
-      "id": "a1f0c1d2-0002-4c3a-9d10-000000000002",
+      "id": "4e72ca43-7433-44a9-8f39-6b15ffc006f4",
       "name": "Run Due Follow-ups",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [240, 0],
+      "position": [
+        240,
+        0
+      ],
       "retryOnFail": true,
       "maxTries": 3,
-      "waitBetweenTries": 5000
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b7879145-f1e4-4fb4-b7bb-337386a4f1c0",
+              "leftValue": "={{ $json.failed }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "fde05bfa-096d-4f26-bd90-0ef0786882ca",
+      "name": "Any Emails Failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "7400905325",
+        "text": "=⚠️ LeadFlow: {{ $json.failed }} follow-up email(s) failed to send. Check the followups table / Mailpit.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "5572a794-4312-4f7e-b828-94137cea86a8",
+      "name": "Alert: Emails Failed",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        720,
+        -120
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "__TELEGRAM_CRED_ID__",
+          "name": "__TELEGRAM_CRED_NAME__"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "7400905325",
+        "text": "=🚨 LeadFlow is unreachable: {{ $json.error?.message || 'request failed' }}. Is uvicorn running on port 8010?",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "24c2e3a3-45b7-41b1-ae26-c45dbdcfd826",
+      "name": "Alert: LeadFlow Down",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        480,
+        120
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "__TELEGRAM_CRED_ID__",
+          "name": "__TELEGRAM_CRED_NAME__"
+        }
+      }
     }
   ],
-  "connections": {
-    "Every 15 Minutes": { "main": [ [ { "node": "Run Due Follow-ups", "type": "main", "index": 0 } ] ] }
+  "settings": {
+    "executionOrder": "v1"
   },
-  "settings": { "executionOrder": "v1" }
+  "connections": {
+    "Every 15 Minutes": {
+      "main": [
+        [
+          {
+            "node": "Run Due Follow-ups",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Due Follow-ups": {
+      "main": [
+        [
+          {
+            "node": "Any Emails Failed?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert: LeadFlow Down",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Emails Failed?": {
+      "main": [
+        [
+          {
+            "node": "Alert: Emails Failed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  }
 }
