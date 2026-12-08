@@ -26,7 +26,8 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(dbmod, "SessionLocal", TestSession)   # background tasks too
     monkeypatch.setattr(dbmod, "engine", engine)
     monkeypatch.setattr("app.main.engine", engine)             # lifespan create_all
-    monkeypatch.setattr(settings, "anthropic_api_key", "")     # never call the real API
+    monkeypatch.setattr(settings, "anthropic_api_key", "")     # never call a real AI
+    monkeypatch.setattr(settings, "ai_provider", "none")
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()

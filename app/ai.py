@@ -110,11 +110,43 @@ def claude_assess(lead: Lead, client: httpx.Client | None = None) -> Assessment:
             client.close()
 
 
+def _user_content(lead: Lead) -> str:
+    return json.dumps({"name": lead.name, "service": lead.service, "message": lead.message,
+                       "has_phone": bool(lead.phone), "source": lead.source})
+
+
+def local_assess(lead: Lead, client: httpx.Client | None = None) -> Assessment:
+    """LM Studio exposes an OpenAI-compatible API on your own Mac (free, private)."""
+    payload = {
+        "model": settings.local_model,
+        "temperature": 0.2,
+        "max_tokens": 600,
+        "messages": [{"role": "system", "content": SYSTEM.format(company=settings.company_name)},
+                     {"role": "user", "content": _user_content(lead)}],
+    }
+    own = client is None
+    client = client or httpx.Client(timeout=90)  # local models are slower
+    try:
+        r = client.post(f"{settings.lmstudio_url}/v1/chat/completions", json=payload)
+        r.raise_for_status()
+        d = _parse(r.json()["choices"][0]["message"]["content"])
+        return Assessment(d["score"], d["priority"], d["reason"].strip(),
+                          d["reply_subject"].strip(), d["reply_body"].strip(),
+                          f"local:{settings.local_model}")
+    finally:
+        if own:
+            client.close()
+
+
 def assess(lead: Lead, client: httpx.Client | None = None) -> Assessment:
-    if not settings.anthropic_api_key:
+    if settings.ai_provider == "anthropic" and settings.anthropic_api_key:
+        fn = claude_assess
+    elif settings.ai_provider == "lmstudio":
+        fn = local_assess
+    else:
         return rules_assess(lead)
     try:
-        return claude_assess(lead, client)
+        return fn(lead, client)
     except Exception as e:  # network error, bad JSON, rate limit...
         detail = str(e)[:200]
         if isinstance(e, httpx.HTTPStatusError):  # include the API's own error message

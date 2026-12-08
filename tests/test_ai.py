@@ -24,6 +24,7 @@ def fake_client(text=None, status=200):
 @pytest.fixture
 def with_key(monkeypatch):
     monkeypatch.setattr(ai.settings, "anthropic_api_key", "test-key")
+    monkeypatch.setattr(ai.settings, "ai_provider", "anthropic")
 
 
 def test_rules_urgent_furnace_is_hot():
@@ -57,5 +58,21 @@ def test_api_error_falls_back_to_rules(with_key):
 
 
 def test_no_key_uses_rules(monkeypatch):
+    monkeypatch.setattr(ai.settings, "ai_provider", "anthropic")
     monkeypatch.setattr(ai.settings, "anthropic_api_key", "")
     assert ai.assess(make_lead()).engine == "rules"
+
+
+def test_local_lmstudio_parsed(monkeypatch):
+    monkeypatch.setattr(ai.settings, "ai_provider", "lmstudio")
+    text = '{"score": 30, "reason": "Vague.", "reply_subject": "Hi", "reply_body": "Hello"}'
+    client = httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(
+        200, json={"choices": [{"message": {"content": text}}]})))
+    a = ai.assess(make_lead(), client=client)
+    assert a.score == 30 and a.priority == "cold" and a.engine.startswith("local:")
+
+
+def test_local_down_falls_back(monkeypatch):
+    monkeypatch.setattr(ai.settings, "ai_provider", "lmstudio")
+    client = httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(503)))
+    assert ai.assess(make_lead(), client=client).engine == "rules"
