@@ -48,7 +48,7 @@
     },
     {
       "parameters": {
-        "chatId": "7400905325",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
         "text": "={{ $json.report }}",
         "additionalFields": {
           "appendAttribution": false
@@ -71,7 +71,7 @@
     },
     {
       "parameters": {
-        "chatId": "7400905325",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
         "text": "=🚨 LeadFlow daily report failed: {{ $json.error?.message || 'request failed' }}",
         "additionalFields": {
           "appendAttribution": false

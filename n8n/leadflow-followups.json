@@ -78,7 +78,7 @@
     },
     {
       "parameters": {
-        "chatId": "7400905325",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
         "text": "=⚠️ LeadFlow: {{ $json.failed }} follow-up email(s) failed to send. Check the followups table / Mailpit.",
         "additionalFields": {
           "appendAttribution": false
@@ -101,7 +101,7 @@
     },
     {
       "parameters": {
-        "chatId": "7400905325",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
         "text": "=🚨 LeadFlow is unreachable: {{ $json.error?.message || 'request failed' }}. Is uvicorn running on port 8010?",
         "additionalFields": {
           "appendAttribution": false
